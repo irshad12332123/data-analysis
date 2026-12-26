@@ -1,0 +1,8 @@
+Flask
+psycopg
+python-dotenv
+pytest
+pandas
+reportlab
+pypdf
+PyJWT[crypto]

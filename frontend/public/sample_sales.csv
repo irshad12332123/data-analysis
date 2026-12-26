@@ -1,0 +1,5 @@
+receipt_id,sale_date,product_name,category,quantity,unit_price
+R001,2026-01-01,Laptop,Electronics,2,45000
+R002,2026-01-02,Shirt,Clothing,5,800
+R003,2026-01-03,Headphones,Electronics,3,1500
+R004,2026-01-04,Rice,Grocery,4,120
