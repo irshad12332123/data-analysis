@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import psycopg
 from io import BytesIO
 from uuid import uuid4
@@ -22,11 +23,32 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + 1024 * 1024
 
 
+def _allowed_origins() -> set[str]:
+    raw = os.getenv("FRONTEND_ORIGIN", "")
+    return {item.strip().rstrip("/") for item in raw.split(",") if item.strip()}
+
+
 @app.before_request
 def require_same_origin_header():
-    if request.path.startswith("/api/") and request.method in {"POST", "PATCH", "PUT", "DELETE"}:
-        if request.headers.get("X-Requested-With") != "RetailLens":
-            return jsonify({"error": "Missing same-origin request header."}), 403
+    if request.path.startswith("/api/"):
+        if request.method == "OPTIONS":
+            return Response(status=204)
+        if request.method in {"POST", "PATCH", "PUT", "DELETE"}:
+            if request.headers.get("X-Requested-With") != "RetailLens":
+                return jsonify({"error": "Missing same-origin request header."}), 403
+
+
+@app.after_request
+def add_cors_headers(response):
+    if request.path.startswith("/api/"):
+        origin = request.headers.get("Origin", "").rstrip("/")
+        if origin and origin in _allowed_origins():
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Requested-With, Authorization"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, PUT, DELETE, OPTIONS"
+            response.headers.add("Vary", "Origin")
+    return response
 
 
 @app.errorhandler(413)

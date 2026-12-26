@@ -48,6 +48,13 @@ npm run dev
 
 `npm run dev` starts the current Flask API on `127.0.0.1:5000`, checks that `/api/me` exists, then starts Vite on port 5173. Stop any old Flask or Vite processes using those ports before starting it. If you prefer separate terminals, start Flask with `cd backend && .venv/bin/python -m flask --app app run --port 5000`, then run `npm run dev:web` in `frontend/`. Vite proxies `/api` to Flask.
 
+### Deploying Frontend on Vercel
+
+When deploying `frontend/` to Vercel while hosting the Flask API separately:
+
+1. In Vercel project settings (Root Directory: `frontend`), set `"VITE_API_BASE_URL"` to your deployed HTTPS Flask backend origin (e.g. `https://your-api.example.com`, no trailing slash). See [frontend/.env.example](frontend/.env.example).
+2. On the Flask backend, set `"FRONTEND_ORIGIN"` to your Vercel URL (e.g. `https://your-app.vercel.app`), `"COOKIE_SECURE"` to `"1"`, and `"COOKIE_SAMESITE"` to `"None"` so HttpOnly session cookies are accepted cross-origin.
+
 ## Verification
 
 ```bash

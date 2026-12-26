@@ -56,3 +56,26 @@ def test_login_and_signup_trim_and_reject_blank_email(monkeypatch):
     assert client.post("/api/auth/signup", json={"email": "   ", "password": "password"}, headers=header).status_code == 400
     client.post("/api/auth/signup", json={"email": "  a@example.com  ", "password": "password", "full_name": " A "}, headers=header)
     assert seen == [("signup", {"email": "a@example.com", "password": "password", "data": {"full_name": "A"}})]
+
+
+def test_cors_preflight_and_cross_site_cookies(monkeypatch):
+    monkeypatch.setenv("FRONTEND_ORIGIN", "https://retaillens.vercel.app")
+    monkeypatch.setenv("COOKIE_SAMESITE", "None")
+    monkeypatch.setattr("app.auth_request", lambda path, body: {
+        "access_token": "a", "refresh_token": "r", "expires_in": 3600,
+    })
+    client = app.test_client()
+    preflight = client.options("/api/auth/login", headers={"Origin": "https://retaillens.vercel.app"})
+    assert preflight.status_code == 204
+    assert preflight.headers.get("Access-Control-Allow-Origin") == "https://retaillens.vercel.app"
+    assert preflight.headers.get("Access-Control-Allow-Credentials") == "true"
+
+    login_res = client.post(
+        "/api/auth/login",
+        json={"email": "a@example.com", "password": "password"},
+        headers={"Origin": "https://retaillens.vercel.app", "X-Requested-With": "RetailLens"},
+    )
+    assert login_res.status_code == 200
+    assert login_res.headers.get("Access-Control-Allow-Origin") == "https://retaillens.vercel.app"
+    cookies = login_res.headers.getlist("Set-Cookie")
+    assert any("SameSite=None" in item and "Secure" in item for item in cookies)

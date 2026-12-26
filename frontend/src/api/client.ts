@@ -4,12 +4,19 @@ export class ApiError extends Error {
   constructor(message: string, public status: number, public issues: UploadIssue[] = []) { super(message) }
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+const CREDENTIALS: RequestCredentials = API_BASE_URL ? 'include' : 'same-origin'
+
+function apiUrl(path: string): string {
+  return API_BASE_URL ? `${API_BASE_URL}${path}` : path
+}
+
 let refreshPromise: Promise<boolean> | null = null
 
 async function refreshAccessSession(): Promise<boolean> {
   if (!refreshPromise) {
-    refreshPromise = fetch('/api/auth/refresh', {
-      method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'RetailLens' },
+    refreshPromise = fetch(apiUrl('/api/auth/refresh'), {
+      method: 'POST', credentials: CREDENTIALS, headers: { 'X-Requested-With': 'RetailLens' },
     })
       .then((res) => res.ok)
       .catch(() => false)
@@ -19,12 +26,13 @@ async function refreshAccessSession(): Promise<boolean> {
 }
 
 async function authorizedFetch(url: string, signal?: AbortSignal, init?: RequestInit) {
-  const options = { ...init, signal, credentials: 'same-origin' as const,
+  const target = apiUrl(url)
+  const options = { ...init, signal, credentials: CREDENTIALS,
     headers: { ...init?.headers, ...(init?.method && init.method !== 'GET' ? { 'X-Requested-With': 'RetailLens' } : {}) } }
-  let response = await fetch(url, options)
+  let response = await fetch(target, options)
   if (response.status === 401 && url !== '/api/auth/refresh') {
     const refreshed = await refreshAccessSession()
-    if (refreshed) response = await fetch(url, options)
+    if (refreshed) response = await fetch(target, options)
     else if (url !== '/api/me') window.dispatchEvent(new Event('retaillens:session-expired'))
   }
   return response
@@ -34,17 +42,17 @@ async function request<T>(url: string, signal?: AbortSignal, init?: RequestInit)
   const response = await authorizedFetch(url, signal, init)
   const body = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new ApiError(body.error || (response.status === 404 ? 'API route not found. Restart the current Flask backend with npm run dev.' : `Request failed (${response.status})`), response.status, body.issues ?? [])
+    throw new ApiError(body.error || (response.status === 404 ? 'API route not found. Check VITE_API_BASE_URL or ensure the Flask backend is running.' : `Request failed (${response.status})`), response.status, body.issues ?? [])
   }
   return body as T
 }
 
 export function getMe() { return request<UserProfile>('/api/me') }
 export async function authPost(path: 'login' | 'signup' | 'logout', body: object = {}) {
-  const response = await fetch(`/api/auth/${path}`, { method: 'POST', credentials: 'same-origin',
+  const response = await fetch(apiUrl(`/api/auth/${path}`), { method: 'POST', credentials: CREDENTIALS,
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'RetailLens' }, body: JSON.stringify(body) })
   const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new ApiError(result.error || (response.status === 404 ? 'Auth API not found. Restart the current Flask backend with npm run dev.' : `Authentication failed (${response.status})`), response.status)
+  if (!response.ok) throw new ApiError(result.error || (response.status === 404 ? 'Auth API not found. Check VITE_API_BASE_URL or ensure the Flask backend is running.' : `Authentication failed (${response.status})`), response.status)
   return result as { status: string }
 }
 export function getAdminUsers(signal?: AbortSignal) { return request<{ users: UserProfile[] }>('/api/admin/users', signal) }

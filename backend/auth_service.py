@@ -36,16 +36,25 @@ def auth_request(path: str, payload: dict, access_token: str | None = None):
         raise AuthServiceError("Supabase Auth is unavailable. Try again shortly.") from exc
 
 
+def _cookie_settings() -> tuple[bool, str]:
+    samesite = os.getenv("COOKIE_SAMESITE", "Lax").strip().capitalize()
+    if samesite not in {"Lax", "Strict", "None"}:
+        samesite = "Lax"
+    secure = request.is_secure or os.getenv("COOKIE_SECURE") == "1" or samesite == "None"
+    return secure, samesite
+
+
 def set_session_cookies(response, session: dict):
-    secure = request.is_secure or os.getenv("COOKIE_SECURE") == "1"
+    secure, samesite = _cookie_settings()
     response.set_cookie("rl_access_token", session["access_token"], httponly=True, secure=secure,
-                        samesite="Lax", path="/api", max_age=int(session.get("expires_in", 3600)))
+                        samesite=samesite, path="/api", max_age=int(session.get("expires_in", 3600)))
     response.set_cookie("rl_refresh_token", session["refresh_token"], httponly=True, secure=secure,
-                        samesite="Lax", path="/api", max_age=30 * 24 * 3600)
+                        samesite=samesite, path="/api", max_age=30 * 24 * 3600)
     return response
 
 
 def clear_session_cookies(response):
+    secure, samesite = _cookie_settings()
     for name in ("rl_access_token", "rl_refresh_token"):
-        response.delete_cookie(name, path="/api")
+        response.delete_cookie(name, path="/api", httponly=True, secure=secure, samesite=samesite)
     return response

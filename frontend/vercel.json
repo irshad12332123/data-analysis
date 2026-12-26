@@ -1,0 +1,8 @@
+{
+    "rewrites": [
+        {
+            "source": "/api/:path*",
+            "destination": "https://retaillens-api-2uva.onrender.com/api/:path*"
+        }
+    ]
+}
